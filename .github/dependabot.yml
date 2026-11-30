@@ -1,7 +1,8 @@
-# Dependabot keeps devDependencies and workflow actions current. The
-# container base image (container/Containerfile) is deliberately not
-# covered: it pins `debian:trixie-slim`, a rolling tag that Dependabot
-# cannot bump meaningfully — it refreshes on every image rebuild.
+# Dependabot keeps the plugin's and the render server's npm packages and
+# the workflow actions current. The image's base images in
+# container/Containerfile (node:24-slim, ubuntu:24.04) are moved by hand:
+# a new Node major or Ubuntu LTS changes what MapLibre Native links
+# against.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -16,8 +17,7 @@ updates:
       prefix: build
       include: scope
     groups:
-      # One PR per toolchain cluster keeps review load sane — these
-      # packages only ever move together.
+      # These packages only ever move together.
       eslint:
         patterns:
           - eslint
@@ -25,26 +25,28 @@ updates:
           - eslint-config-prettier
           - typescript-eslint
           - globals
-      webpack:
-        patterns:
-          - webpack
-          - webpack-cli
-      react:
-        patterns:
-          - react
-          - react-dom
-          - "@types/react"
     ignore:
-      # The panel is a Module Federation remote sharing React as a
-      # singleton with the Signal K Admin UI host; a major bump must be
-      # made in lockstep with the server, never by a bot.
-      - dependency-name: react
-        update-types: ["version-update:semver-major"]
-      - dependency-name: react-dom
-        update-types: ["version-update:semver-major"]
-      # engines.node is >=22; @types/node must not drift ahead of it.
+      # engines.node is >=24; @types/node must not drift ahead of it.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+
+  # The render server's packages ship in the image, so a bump is a
+  # build(deps) change and refreshes the release PR. A MapLibre Native
+  # bump can change the drawn tiles: render a test tile before merging,
+  # and bump STYLE_VERSION when the result differs.
+  - package-ecosystem: npm
+    directory: "/container"
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: build
+      include: scope
+    groups:
+      renderer:
+        patterns:
+          - "@maplibre/maplibre-gl-native"
+          - sharp
 
   - package-ecosystem: github-actions
     directory: "/"

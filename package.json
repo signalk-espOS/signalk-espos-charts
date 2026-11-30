@@ -13,6 +13,7 @@
   },
   "files": [
     "dist",
+    "icon.svg",
     "README.md",
     "LICENSE"
   ],
@@ -49,6 +50,7 @@
   "signalk-plugin-enabled-by-default": true,
   "signalk": {
     "displayName": "espOS Charts",
+    "appIcon": "./icon.svg",
     "requires": [
       "signalk-container"
     ],
