@@ -51,6 +51,10 @@
     "displayName": "espOS Charts",
     "requires": [
       "signalk-container"
+    ],
+    "recommends": [
+      "@signalk/charts-plugin",
+      "signalk-espos-hmi-designer"
     ]
   },
   "engines": {
