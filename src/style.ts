@@ -16,8 +16,10 @@ import { BOYSHP, HULL_HEIGHT, icon, PATTERNS, PREFIX } from "./symbols.js";
 import type { Theme } from "./tilemath.js";
 
 /** Bumped whenever the drawn result changes, so cached tiles are redrawn. */
-export const STYLE_VERSION = 2;
+export const STYLE_VERSION = 3;
 export const FONT = "Noto Sans Regular";
+/** Metres; soundings this shallow or shallower are drawn in the strong colour. */
+export const SAFETY_DEPTH = 3;
 
 export interface Palette {
   water: string;
@@ -32,6 +34,8 @@ export interface Palette {
   building: string;
   contour: string;
   sounding: string;
+  /** Soundings no deeper than the safety depth stand out, as on paper charts. */
+  soundingShallow: string;
   halo: string;
   magenta: string;
   danger: string;
@@ -60,6 +64,7 @@ export const PALETTES: Record<Theme, Palette> = {
     building: "#a8946a",
     contour: "#6f97b0",
     sounding: "#3d4d5c",
+    soundingShallow: "#111111",
     halo: "#ffffff",
     magenta: "#c0168e",
     danger: "#111111",
@@ -84,6 +89,7 @@ export const PALETTES: Record<Theme, Palette> = {
     building: "#5c5236",
     contour: "#4d7894",
     sounding: "#a9bccb",
+    soundingShallow: "#f2f6f9",
     halo: "#0e2537",
     magenta: "#e05bb8",
     danger: "#d8d8d8",
@@ -108,6 +114,7 @@ export const PALETTES: Record<Theme, Palette> = {
     building: "#3a0a0a",
     contour: "#4a0808",
     sounding: "#8a1a1a",
+    soundingShallow: "#c02020",
     halo: "#000000",
     magenta: "#8a1060",
     danger: "#8a1a1a",
@@ -171,7 +178,7 @@ function vectorLayers(src: string, p: Palette): Layer[] {
     "source-layer": layer,
     ...rest,
   });
-  const text = (size: number, field: unknown, color: string): Layer => ({
+  const text = (size: number, field: unknown, color: unknown): Layer => ({
     layout: {
       "text-field": field,
       "text-font": [FONT],
@@ -353,12 +360,55 @@ function vectorLayers(src: string, p: Palette): Layer[] {
         "line-dasharray": [3, 2, 1, 2],
       },
     }),
+    // Wrecks and obstructions charted as areas or lines; points get icons.
+    ...["OBSTRN", "WRECKS"].map((cls) =>
+      s(`${cls.toLowerCase()}-outline`, cls, {
+        type: "line",
+        filter: ["!=", ["geometry-type"], "Point"],
+        paint: {
+          "line-color": p.danger,
+          "line-width": 1,
+          "line-dasharray": [1, 2],
+        },
+      }),
+    ),
+    s("bridge", "BRIDGE", {
+      type: "line",
+      paint: { "line-color": p.coast, "line-width": 2.5 },
+    }),
+    s("cblohd", "CBLOHD", {
+      type: "line",
+      paint: {
+        "line-color": p.magenta,
+        "line-width": 1.5,
+        "line-dasharray": [4, 1, 1, 1],
+      },
+    }),
+    // As on paper charts: recommended tracks solid, navigation lines
+    // (a leading line's extension, a clearing line) dashed.
+    s("rectrc", "RECTRC", {
+      type: "line",
+      paint: { "line-color": p.black, "line-width": 1 },
+    }),
+    s("navlne", "NAVLNE", {
+      type: "line",
+      paint: {
+        "line-color": p.black,
+        "line-width": 1,
+        "line-dasharray": [4, 4],
+      },
+    }),
     s("soundg", "SOUNDG", {
       type: "symbol",
       ...text(
         11,
         ["number-format", ["get", "DEPTH"], { "max-fraction-digits": 0 }],
-        p.sounding,
+        [
+          "case",
+          ["<=", ["to-number", ["get", "DEPTH"], 99], SAFETY_DEPTH],
+          p.soundingShallow,
+          p.sounding,
+        ],
       ),
     }),
     s("valdco", "DEPCNT", {
@@ -373,6 +423,36 @@ function vectorLayers(src: string, p: Palette): Layer[] {
         "text-color": p.contour,
         "text-halo-color": p.halo,
         "text-halo-width": 1.2,
+      },
+    }),
+    s("cblohd-clearance", "CBLOHD", {
+      type: "symbol",
+      filter: ["has", "VERCLR"],
+      layout: {
+        "symbol-placement": "line",
+        "text-field": [
+          "concat",
+          "clr ",
+          ["to-string", ["get", "VERCLR"]],
+          " m",
+        ],
+        "text-font": [FONT],
+        "text-size": 10,
+      },
+      paint: {
+        "text-color": p.magenta,
+        "text-halo-color": p.halo,
+        "text-halo-width": 1.2,
+      },
+    }),
+    s("lndmrk", "LNDMRK", {
+      type: "circle",
+      filter: ["==", ["geometry-type"], "Point"],
+      paint: {
+        "circle-radius": 3,
+        "circle-color": p.label,
+        "circle-stroke-color": p.halo,
+        "circle-stroke-width": 1,
       },
     }),
     s("uwtroc", "UWTROC", { type: "symbol", ...dangerIcon("rock") }),
