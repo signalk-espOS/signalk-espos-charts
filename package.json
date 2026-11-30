@@ -1,0 +1,79 @@
+{
+  "name": "signalk-espos-charts",
+  "version": "0.0.0",
+  "description": "Renders the boat's vector charts (Open Data Charts, ENCs from Charts Provider Simple) into small map tiles for espOS panels, and serves the AIS targets around the boat with CPA and TCPA.",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "test": "npm run typecheck:test && vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "typecheck:test": "tsc --noEmit --project tsconfig.test.json",
+    "prettier": "prettier --write .",
+    "lint": "eslint --fix",
+    "format": "npm run prettier && npm run lint",
+    "ci-lint": "eslint && prettier --check .",
+    "build-image": "scripts/build-image.sh",
+    "prepublishOnly": "npm run build && npm test"
+  },
+  "keywords": [
+    "signalk-node-server-plugin",
+    "signalk-category-chart-plotters",
+    "signalk-category-ais",
+    "espos",
+    "esp32-p4",
+    "charts",
+    "s-57",
+    "ais",
+    "marine"
+  ],
+  "author": "Dirk Wahrheit",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/signalk-espOS/signalk-espos-charts.git"
+  },
+  "signalk-plugin-enabled-by-default": true,
+  "signalk": {
+    "displayName": "espOS Charts",
+    "requires": [
+      "signalk-container"
+    ],
+    "recommends": [
+      "signalk-charts-provider-simple",
+      "signalk-espos-hmi-designer"
+    ]
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "signalk-container-helper": "^0.15.2",
+    "typebox": "^1.3.25"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@signalk/server-api": "^2.38.0",
+    "@types/node": "^24.0.0",
+    "eslint": "^10.2.0",
+    "eslint-config-prettier": "^10.1.8",
+    "globals": "^17.12.0",
+    "prettier": "^3.8.1",
+    "typescript": "^5.9.0",
+    "typescript-eslint": "^8.69.0",
+    "vitest": "^5.0.0"
+  }
+}
