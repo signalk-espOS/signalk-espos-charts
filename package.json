@@ -53,7 +53,7 @@
       "signalk-container"
     ],
     "recommends": [
-      "@signalk/charts-plugin",
+      "signalk-charts-provider-simple",
       "signalk-espos-hmi-designer"
     ]
   },
