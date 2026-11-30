@@ -17,7 +17,8 @@ import {
   type RenderRequest,
   type TileFormat,
 } from "./renderer.js";
-import { buildStyle, STYLE_VERSION } from "./style.js";
+import { buildStyle, PALETTES, STYLE_VERSION } from "./style.js";
+import { buildSprite, type Sprite } from "./symbols.js";
 import {
   metatileOf,
   tilesOfMetatile,
@@ -27,6 +28,16 @@ import {
 
 export const GLYPHS_URL = "local://glyphs/{fontstack}/{range}.pbf";
 const CHART_LIST_TTL_MS = 30_000;
+const sprites = new Map<Theme, Sprite>();
+
+function spriteOf(theme: Theme): Sprite {
+  let sprite = sprites.get(theme);
+  if (sprite === undefined) {
+    sprite = buildSprite(PALETTES[theme]);
+    sprites.set(theme, sprite);
+  }
+  return sprite;
+}
 const ACCESS_TTL_MS = 60_000;
 const MAX_ACCESS_ENTRIES = 256;
 
@@ -167,7 +178,13 @@ export class TileService {
     if (job === undefined) {
       job = this.deps
         .render({
-          style: buildStyle(theme, toSources(selection), GLYPHS_URL),
+          style: buildStyle(
+            theme,
+            toSources(selection),
+            GLYPHS_URL,
+            `local://sprite/${spriteOf(theme).id}`,
+          ),
+          sprite: spriteOf(theme),
           meta,
           formats: [format],
           base: this.deps.base(),

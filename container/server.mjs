@@ -5,7 +5,7 @@
 // as RGB565 + zlib (and JPEG when asked). Listens on loopback only; the
 // plugin is its one client.
 //
-// POST /render  {style, z, x, y, formats, base, headers}
+// POST /render  {style, z, x, y, formats, base, headers, sprite?}
 //   -> 200 application/octet-stream:
 //        u8 count, then per item: u8 tile (0..3, row order), u8 format
 //        (0 rgb565z, 1 jpeg), u32 BE length, bytes
@@ -118,10 +118,35 @@ async function glyphs(url) {
   }
 }
 
+// Symbol sheets by id, rasterised once. One per theme in practice.
+const sprites = new Map();
+const MAX_SPRITES = 8;
+
+async function addSprite(sprite) {
+  if (sprites.has(sprite.id)) return;
+  const png = await sharp(Buffer.from(sprite.svg)).png().toBuffer();
+  sprites.set(sprite.id, {
+    png,
+    json: Buffer.from(JSON.stringify(sprite.index)),
+  });
+  while (sprites.size > MAX_SPRITES) {
+    sprites.delete(sprites.keys().next().value);
+  }
+}
+
+async function spriteFile(url) {
+  const m = /^local:\/\/sprite\/([0-9a-f]+)\.(json|png)$/.exec(url);
+  const sprite = m ? sprites.get(m[1]) : undefined;
+  if (!sprite) return null;
+  return m[2] === "json" ? sprite.json : sprite.png;
+}
+
 function request(req, callback) {
   const job = req.url.startsWith("local://glyphs/")
     ? glyphs(req.url)
-    : fetchSource(req.url);
+    : req.url.startsWith("local://sprite/")
+      ? spriteFile(req.url)
+      : fetchSource(req.url);
   job.then(
     (data) => callback(null, data ? { data } : {}),
     (err) => callback(err),
@@ -175,6 +200,7 @@ function toRgb565(rgba, stride, left, top) {
 }
 
 async function render(job) {
+  if (job.sprite) await addSprite(job.sprite);
   const map = mapFor(job.styleText);
   current = { base: job.base, headers: job.headers, unauthorized: false };
   try {
@@ -241,6 +267,20 @@ function pack(items) {
   return Buffer.concat(parts);
 }
 
+function spriteOf(v) {
+  if (v === undefined || v === null) return null;
+  const ok =
+    typeof v === "object" &&
+    typeof v.id === "string" &&
+    /^[0-9a-f]{8,64}$/.test(v.id) &&
+    typeof v.svg === "string" &&
+    v.svg.startsWith("<svg") &&
+    typeof v.index === "object" &&
+    v.index !== null;
+  if (!ok) throw new Error("bad sprite");
+  return { id: v.id, svg: v.svg, index: v.index };
+}
+
 function parseJob(body) {
   const j = JSON.parse(body);
   const ok =
@@ -272,6 +312,7 @@ function parseJob(body) {
     base: j.base,
     headers: j.headers && typeof j.headers === "object" ? j.headers : {},
     formats: j.formats,
+    sprite: spriteOf(j.sprite),
   };
 }
 

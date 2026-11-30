@@ -8,6 +8,13 @@ import {
   toSources,
 } from "../src/charts.js";
 import { buildStyle, PALETTES } from "../src/style.js";
+import {
+  buildSprite,
+  icon,
+  PATTERNS,
+  SHAPES,
+  TOPMARKS,
+} from "../src/symbols.js";
 
 const ODC = {
   name: "Ostsee (not for navigation)",
@@ -80,6 +87,7 @@ describe("style", () => {
       "day",
       sources,
       "local://glyphs/{fontstack}/{range}.pbf",
+      "local://sprite/x",
     );
     const layers = style.layers as { id: string; type: string }[];
     expect(layers[0]?.type).toBe("background");
@@ -94,11 +102,11 @@ describe("style", () => {
 
   it("uses each theme's palette and dims raster at night", () => {
     for (const theme of ["day", "dark", "night"] as const) {
-      const style = buildStyle(theme, sources, "g");
+      const style = buildStyle(theme, sources, "g", "s");
       const bg = (style.layers as { paint: Record<string, unknown> }[])[0];
       expect(bg?.paint["background-color"]).toBe(PALETTES[theme].water);
     }
-    const night = buildStyle("night", sources, "g").layers as {
+    const night = buildStyle("night", sources, "g", "s").layers as {
       type: string;
       paint: Record<string, unknown>;
     }[];
@@ -114,6 +122,37 @@ describe("style", () => {
       ) as [number, number, number];
       expect(r).toBeGreaterThanOrEqual(g);
       expect(r).toBeGreaterThanOrEqual(b);
+    }
+  });
+});
+
+describe("symbols", () => {
+  it("has every icon the style can name, per theme", () => {
+    for (const theme of ["day", "dark", "night"] as const) {
+      const sprite = buildSprite(PALETTES[theme]);
+      for (const shape of SHAPES) {
+        for (const pattern of PATTERNS) {
+          expect(sprite.index[icon.hull(shape, pattern)]).toBeDefined();
+        }
+      }
+      for (const t of TOPMARKS) {
+        expect(sprite.index[icon.topmark(t)]).toBeDefined();
+      }
+      expect(sprite.svg.startsWith("<svg")).toBe(true);
+    }
+    expect(buildSprite(PALETTES.day).id).not.toBe(
+      buildSprite(PALETTES.night).id,
+    );
+  });
+
+  it("draws night symbols in red only", () => {
+    const { svg } = buildSprite(PALETTES.night);
+    for (const [, r, g, b] of svg.matchAll(
+      /#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/g,
+    )) {
+      const [rr, gg, bb] = [r, g, b].map((h) => parseInt(h ?? "0", 16));
+      expect(gg).toBeLessThanOrEqual(rr ?? 0);
+      expect(bb).toBeLessThanOrEqual(rr ?? 0);
     }
   });
 });

@@ -8,15 +8,15 @@
  * underneath as plain raster layers.
  *
  * The palettes follow the panel's themes: day for sunlight, dark for a
- * dim cabin, night red on black so the chart keeps night vision. Symbols
- * are drawn from circles and glyphs for now, so the renderer needs no
- * sprite sheet.
+ * dim cabin, night red on black so the chart keeps night vision. Marks,
+ * lights and dangers are icons from the theme's sprite (symbols.ts).
  */
 
+import { BOYSHP, icon, PATTERNS } from "./symbols.js";
 import type { Theme } from "./tilemath.js";
 
 /** Bumped whenever the drawn result changes, so cached tiles are redrawn. */
-export const STYLE_VERSION = 1;
+export const STYLE_VERSION = 2;
 export const FONT = "Noto Sans Regular";
 
 export interface Palette {
@@ -132,24 +132,32 @@ export interface ChartSource {
 type Layer = Record<string, unknown>;
 type Expr = unknown[];
 
-/** First colour of an S-57 COLOUR list ("3,4,3" → 3) as a palette colour. */
-function topColour(p: Palette): Expr {
-  return [
-    "match",
-    ["slice", ["concat", ["to-string", ["get", "COLOUR"]], ","], 0, 2],
-    "1,",
-    p.white,
-    "2,",
-    p.black,
-    "3,",
-    p.red,
-    "4,",
-    p.green,
-    "6,",
-    p.yellow,
-    p.black,
-  ];
-}
+const colourList: Expr = ["to-string", ["coalesce", ["get", "COLOUR"], ""]];
+
+/** First code of an S-57 COLOUR list ("3,4,3" → "3"); black when unknown. */
+const firstColour: Expr = [
+  "match",
+  ["slice", ["concat", colourList, ","], 0, 2],
+  ...["1", "2", "3", "4", "6"].flatMap((c) => [`${c},`, c]),
+  "2",
+];
+
+/** The band pattern icon suffix: the whole list when the sheet has it. */
+const pattern: Expr = [
+  "match",
+  colourList,
+  ...PATTERNS.flatMap((p) => [p, p.replace(/,/g, "_")]),
+  firstColour,
+];
+
+const buoyShape: Expr = [
+  "match",
+  ["to-number", ["coalesce", ["get", "BOYSHP"], 4], 4],
+  ...Object.entries(BOYSHP).flatMap(([code, shape]) => [Number(code), shape]),
+  "pillar",
+];
+
+const ICON_HEIGHT = 24;
 
 function vectorLayers(src: string, p: Palette): Layer[] {
   const s = (id: string, layer: string, rest: Layer): Layer => ({
@@ -183,18 +191,61 @@ function vectorLayers(src: string, p: Palette): Layer[] {
     10,
     p.deep,
   ];
-  const marks = [
-    "BOYLAT",
-    "BOYCAR",
-    "BOYSPP",
-    "BOYISD",
-    "BOYSAW",
-    "BCNLAT",
-    "BCNCAR",
-    "BCNSPP",
-    "BCNISD",
-    "BCNSAW",
+  const hulls = (cls: string, shape: Expr | string): Layer =>
+    s(`${cls.toLowerCase()}-hull`, cls, {
+      type: "symbol",
+      layout: {
+        "icon-image": ["concat", "b-", shape, "-", pattern],
+        "icon-anchor": "bottom",
+        // The charted position is 2 px above the icon's foot.
+        "icon-offset": [0, 2],
+        "icon-allow-overlap": true,
+        "icon-ignore-placement": true,
+      },
+    });
+  const topmarks = (cls: string, kind: Expr | string): Layer =>
+    s(`${cls.toLowerCase()}-top`, cls, {
+      type: "symbol",
+      layout: {
+        "icon-image": ["concat", "t-", kind],
+        "icon-anchor": "bottom",
+        "icon-offset": [0, 2 - ICON_HEIGHT],
+        "icon-allow-overlap": true,
+        "icon-ignore-placement": true,
+      },
+    });
+  const cardinal: Expr = [
+    "match",
+    ["to-number", ["coalesce", ["get", "CATCAM"], 0], 0],
+    1,
+    "n",
+    2,
+    "e",
+    3,
+    "s",
+    4,
+    "w",
+    "n",
   ];
+  const marks: Layer[] = [];
+  for (const kind of ["LAT", "CAR", "SPP", "ISD", "SAW"]) {
+    marks.push(hulls(`BOY${kind}`, buoyShape), hulls(`BCN${kind}`, "stake"));
+  }
+  const tops: [string, Expr | string][] = [
+    ["CAR", cardinal],
+    ["ISD", "isd"],
+    ["SAW", "saw"],
+    ["SPP", "spp"],
+  ];
+  for (const [kind, top] of tops) {
+    marks.push(topmarks(`BOY${kind}`, top), topmarks(`BCN${kind}`, top));
+  }
+  const dangerIcon = (name: string): Layer => ({
+    layout: {
+      "icon-image": icon.danger(name),
+      "icon-allow-overlap": true,
+    },
+  });
   return [
     s("depare", "DEPARE", { type: "fill", paint: { "fill-color": depthFill } }),
     s("drgare", "DRGARE", { type: "fill", paint: { "fill-color": depthFill } }),
@@ -290,26 +341,11 @@ function vectorLayers(src: string, p: Palette): Layer[] {
         "text-halo-width": 1.2,
       },
     }),
-    s("uwtroc", "UWTROC", {
-      type: "symbol",
-      layout: {
-        "text-field": "+",
-        "text-font": [FONT],
-        "text-size": 15,
-        "text-allow-overlap": true,
-      },
-      paint: { "text-color": p.danger },
-    }),
+    s("uwtroc", "UWTROC", { type: "symbol", ...dangerIcon("rock") }),
     s("wrecks", "WRECKS", {
       type: "symbol",
       filter: ["==", ["geometry-type"], "Point"],
-      layout: {
-        "text-field": "#",
-        "text-font": [FONT],
-        "text-size": 13,
-        "text-allow-overlap": true,
-      },
-      paint: { "text-color": p.danger },
+      ...dangerIcon("wreck"),
     }),
     s("obstrn", "OBSTRN", {
       type: "circle",
@@ -322,24 +358,27 @@ function vectorLayers(src: string, p: Palette): Layer[] {
       },
     }),
     s("lights", "LIGHTS", {
-      type: "circle",
-      paint: {
-        "circle-radius": 6,
-        "circle-color": p.magenta,
-        "circle-opacity": 0.55,
+      type: "symbol",
+      layout: {
+        "icon-image": [
+          "match",
+          firstColour,
+          "1",
+          icon.light("1"),
+          "3",
+          icon.light("3"),
+          "4",
+          icon.light("4"),
+          "6",
+          icon.light("6"),
+          icon.light("other"),
+        ],
+        "icon-allow-overlap": true,
+        "icon-ignore-placement": true,
       },
     }),
-    ...marks.map((m) =>
-      s(m.toLowerCase(), m, {
-        type: "circle",
-        paint: {
-          "circle-radius": m.startsWith("BCN") ? 3.5 : 4.5,
-          "circle-color": topColour(p),
-          "circle-stroke-color": p.black,
-          "circle-stroke-width": 1,
-        },
-      }),
-    ),
+    // Marks after lights, so a buoy stands on its flare.
+    ...marks,
     s("names", "SEAARE", {
       type: "symbol",
       ...text(12, ["get", "OBJNAM"], p.label),
@@ -355,6 +394,7 @@ export function buildStyle(
   theme: Theme,
   sources: readonly ChartSource[],
   glyphs: string,
+  sprite: string,
 ): Record<string, unknown> {
   const p = PALETTES[theme];
   const styleSources: Record<string, unknown> = {};
@@ -394,6 +434,7 @@ export function buildStyle(
   return {
     version: 8,
     glyphs,
+    sprite,
     sources: styleSources,
     layers: [
       {

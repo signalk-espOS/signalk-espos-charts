@@ -26,6 +26,8 @@ export interface RenderRequest {
   base: string;
   /** Credentials passed on to the source tile requests. */
   headers: Record<string, string>;
+  /** The symbol sheet the style's `sprite` names, as SVG. */
+  sprite: { id: string; svg: string; index: Record<string, unknown> };
 }
 
 export class RenderError extends Error {
@@ -75,6 +77,7 @@ export async function renderMetatile(
       formats: req.formats,
       base: req.base,
       headers: req.headers,
+      sprite: req.sprite,
     }),
     signal: AbortSignal.timeout(timeoutMs),
   });
