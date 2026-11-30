@@ -427,13 +427,15 @@ function vectorLayers(src: string, p: Palette): Layer[] {
     }),
     s("cblohd-clearance", "CBLOHD", {
       type: "symbol",
-      filter: ["has", "VERCLR"],
+      filter: ["any", ["has", "VERCSA"], ["has", "VERCLR"]],
       layout: {
         "symbol-placement": "line",
         "text-field": [
           "concat",
           "clr ",
-          ["to-string", ["get", "VERCLR"]],
+          // The safe clearance (VERCSA) keeps a power cable's arcing margin,
+          // so it wins over the physical clearance where both are charted.
+          ["to-string", ["coalesce", ["get", "VERCSA"], ["get", "VERCLR"]]],
           " m",
         ],
         "text-font": [FONT],

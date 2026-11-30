@@ -128,6 +128,23 @@ describe("style", () => {
     }
   });
 
+  it("labels an overhead cable with its safe clearance first", () => {
+    const layers = buildStyle("day", sources, "g", "s").layers as {
+      id: string;
+      filter?: unknown;
+      layout?: Record<string, unknown>;
+    }[];
+    const label = layers.find((l) => l.id.endsWith("-cblohd-clearance"));
+    expect(label?.filter).toEqual([
+      "any",
+      ["has", "VERCSA"],
+      ["has", "VERCLR"],
+    ]);
+    expect(JSON.stringify(label?.layout?.["text-field"])).toContain(
+      JSON.stringify(["coalesce", ["get", "VERCSA"], ["get", "VERCLR"]]),
+    );
+  });
+
   it("outlines wrecks and obstructions charted as areas or lines", () => {
     const layers = buildStyle("day", sources, "g", "s").layers as {
       "source-layer"?: string;
