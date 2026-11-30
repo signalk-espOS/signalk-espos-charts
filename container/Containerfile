@@ -1,0 +1,49 @@
+# Render image for signalk-espos-charts: MapLibre Native under Xvfb with
+# Mesa's software OpenGL, and the render server the plugin talks to on
+# loopback. Built for linux/arm64 (Pi boat servers) and linux/amd64.
+#
+# MapLibre Native's Linux build opens an X display for its GL context even
+# when it never shows a window, so Xvfb provides one inside the container.
+FROM node:24-trixie-slim
+
+LABEL org.opencontainers.image.source="https://github.com/signalk-espOS/signalk-espos-charts" \
+      org.opencontainers.image.description="Chart tile renderer for espOS panels: MapLibre Native drawing Signal K charts into small RGB565 tiles" \
+      org.opencontainers.image.licenses="Apache-2.0"
+
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        xvfb \
+        xauth \
+        libopengl0 \
+        libegl1 \
+        libgl1 \
+        libgles2 \
+        libgl1-mesa-dri \
+        libuv1 \
+        libicu76 \
+        libjpeg62-turbo \
+        libpng16-16t64 \
+        libwebp7 \
+        libcurl4t64 \
+        ca-certificates \
+        curl \
+        unzip \
+    && rm -rf /var/lib/apt/lists/*
+
+# Glyphs for labels and soundings: Noto Sans from the OpenMapTiles font
+# release (SIL Open Font License), checked against a pinned hash.
+ARG FONTS_URL=https://github.com/openmaptiles/fonts/releases/download/v2.0/v2.0.zip
+ARG FONTS_SHA256=3a7a6c2dcd940a840aa6ffac8f39758252a667a0b329945b071fb44bf00e7f47
+RUN curl -fsSL -o /tmp/fonts.zip "$FONTS_URL" \
+    && echo "$FONTS_SHA256  /tmp/fonts.zip" | sha256sum -c - \
+    && mkdir -p /app/fonts \
+    && unzip -q /tmp/fonts.zip 'Noto Sans Regular/*' -d /app/fonts \
+    && rm /tmp/fonts.zip
+
+WORKDIR /app
+COPY package.json package-lock.json /app/
+RUN npm ci --omit=dev && npm cache clean --force
+COPY server.mjs /app/
+
+# Arguments come from the plugin's ContainerConfig `command`.
+ENTRYPOINT ["xvfb-run", "-a", "-s", "-screen 0 64x64x24", "node", "/app/server.mjs"]

@@ -1,0 +1,63 @@
+# Builds the render image on every pull request that touches it and checks
+# that the renderer starts and draws a tile, so a broken Containerfile or
+# render server is caught before a release tries to push it. Nothing is
+# pushed from here; publish.yml pushes the image of a release.
+name: Image
+
+on:
+  pull_request:
+    paths:
+      - "container/**"
+      - ".github/workflows/image.yml"
+  push:
+    branches: [main]
+    paths:
+      - "container/**"
+      - ".github/workflows/image.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build
+        run: docker build -f container/Containerfile -t charts-render:ci container/
+
+      - name: Start and draw one tile
+        run: |
+          docker run -d --name render --network host charts-render:ci --port 5016
+          for i in $(seq 1 30); do
+            curl -sf http://127.0.0.1:5016/health && break
+            sleep 1
+          done
+          curl -sf http://127.0.0.1:5016/health
+          # A style with only a background needs no source tiles: it proves
+          # GL, the render path and the packing work inside the image.
+          curl -sf -o tile.bin -H 'content-type: application/json' \
+            -d '{"style":{"version":8,"sources":{},"layers":[{"id":"bg","type":"background","paint":{"background-color":"#0e2537"}}]},"z":2,"x":0,"y":0,"formats":["rgb565z","jpeg"],"base":"http://127.0.0.1:1","headers":{}}' \
+            http://127.0.0.1:5016/render
+          node -e '
+            const b = require("fs").readFileSync("tile.bin");
+            const zlib = require("zlib");
+            let at = 1, n = b[0];
+            if (n !== 8) throw new Error("expected 8 tiles, got " + n);
+            for (let i = 0; i < n; i++) {
+              const fmt = b[at + 1], len = b.readUInt32BE(at + 2);
+              const data = b.subarray(at + 6, at + 6 + len);
+              if (fmt === 0 && zlib.inflateSync(data).length !== 131072) throw new Error("bad rgb565 tile");
+              if (fmt === 1 && data[0] !== 0xff) throw new Error("bad jpeg tile");
+              at += 6 + len;
+            }
+            console.log("8 tiles ok");
+          '
+
+      - name: Renderer log
+        if: always()
+        run: docker logs render || true

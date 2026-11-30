@@ -1,0 +1,10 @@
+{
+  "name": "signalk-espos-charts-renderer",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "@maplibre/maplibre-gl-native": "6.4.1",
+    "sharp": "0.34.5"
+  }
+}
