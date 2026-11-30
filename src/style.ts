@@ -12,7 +12,7 @@
  * lights and dangers are icons from the theme's sprite (symbols.ts).
  */
 
-import { BOYSHP, icon, PATTERNS } from "./symbols.js";
+import { BOYSHP, HULL_HEIGHT, icon, PATTERNS, PREFIX } from "./symbols.js";
 import type { Theme } from "./tilemath.js";
 
 /** Bumped whenever the drawn result changes, so cached tiles are redrawn. */
@@ -38,7 +38,10 @@ export interface Palette {
   red: string;
   green: string;
   yellow: string;
+  /** Outlines and strokes of symbols. */
   black: string;
+  /** Black colour bands and topmarks: dark in every theme. */
+  markBlack: string;
   white: string;
   label: string;
 }
@@ -64,6 +67,7 @@ export const PALETTES: Record<Theme, Palette> = {
     green: "#169c3a",
     yellow: "#f2c200",
     black: "#111111",
+    markBlack: "#111111",
     white: "#f4f4f4",
     label: "#3a3020",
   },
@@ -87,6 +91,7 @@ export const PALETTES: Record<Theme, Palette> = {
     green: "#3fbf5f",
     yellow: "#e0b400",
     black: "#cfcfcf",
+    markBlack: "#161616",
     white: "#e8e8e8",
     label: "#c9b98f",
   },
@@ -112,6 +117,8 @@ export const PALETTES: Record<Theme, Palette> = {
     green: "#000000",
     yellow: "#7a5a00",
     black: "#701010",
+    // Like green: black bands are drawn hollow, inside a red outline.
+    markBlack: "#000000",
     white: "#6a2020",
     label: "#7a1a1a",
   },
@@ -139,7 +146,7 @@ const firstColour: Expr = [
   "match",
   ["slice", ["concat", colourList, ","], 0, 2],
   ...["1", "2", "3", "4", "6"].flatMap((c) => [`${c},`, c]),
-  "2",
+  "other",
 ];
 
 /** The band pattern icon suffix: the whole list when the sheet has it. */
@@ -156,8 +163,6 @@ const buoyShape: Expr = [
   ...Object.entries(BOYSHP).flatMap(([code, shape]) => [Number(code), shape]),
   "pillar",
 ];
-
-const ICON_HEIGHT = 24;
 
 function vectorLayers(src: string, p: Palette): Layer[] {
   const s = (id: string, layer: string, rest: Layer): Layer => ({
@@ -195,7 +200,7 @@ function vectorLayers(src: string, p: Palette): Layer[] {
     s(`${cls.toLowerCase()}-hull`, cls, {
       type: "symbol",
       layout: {
-        "icon-image": ["concat", "b-", shape, "-", pattern],
+        "icon-image": ["concat", PREFIX.hull, shape, "-", pattern],
         "icon-anchor": "bottom",
         // The charted position is 2 px above the icon's foot.
         "icon-offset": [0, 2],
@@ -203,13 +208,32 @@ function vectorLayers(src: string, p: Palette): Layer[] {
         "icon-ignore-placement": true,
       },
     });
-  const topmarks = (cls: string, kind: Expr | string): Layer =>
+  // A topmark's mast stands on the hull top, whatever the hull's height.
+  const lift = (shape: Expr | string): Expr | number[] =>
+    typeof shape === "string"
+      ? [0, -(HULL_HEIGHT[shape] ?? 25)]
+      : [
+          "match",
+          shape,
+          ...Object.entries(HULL_HEIGHT).flatMap(([name, h]) => [
+            name,
+            ["literal", [0, -h]],
+          ]),
+          ["literal", [0, -25]],
+        ];
+  const topmarks = (
+    cls: string,
+    shape: Expr | string,
+    kind: Expr | string,
+    filter?: Expr,
+  ): Layer =>
     s(`${cls.toLowerCase()}-top`, cls, {
       type: "symbol",
+      ...(filter === undefined ? {} : { filter }),
       layout: {
-        "icon-image": ["concat", "t-", kind],
+        "icon-image": ["concat", PREFIX.topmark, kind],
         "icon-anchor": "bottom",
-        "icon-offset": [0, 2 - ICON_HEIGHT],
+        "icon-offset": lift(shape),
         "icon-allow-overlap": true,
         "icon-ignore-placement": true,
       },
@@ -225,25 +249,35 @@ function vectorLayers(src: string, p: Palette): Layer[] {
     "s",
     4,
     "w",
-    "n",
+    "",
+  ];
+  // Without a known quadrant no topmark at all: a guessed one misleads.
+  const hasQuadrant: Expr = [
+    "in",
+    ["to-number", ["coalesce", ["get", "CATCAM"], 0], 0],
+    ["literal", [1, 2, 3, 4]],
   ];
   const marks: Layer[] = [];
   for (const kind of ["LAT", "CAR", "SPP", "ISD", "SAW"]) {
     marks.push(hulls(`BOY${kind}`, buoyShape), hulls(`BCN${kind}`, "stake"));
   }
-  const tops: [string, Expr | string][] = [
-    ["CAR", cardinal],
-    ["ISD", "isd"],
-    ["SAW", "saw"],
-    ["SPP", "spp"],
+  const tops: [string, Expr | string, Expr | undefined][] = [
+    ["CAR", cardinal, hasQuadrant],
+    ["ISD", "isd", undefined],
+    ["SAW", "saw", undefined],
+    ["SPP", "spp", undefined],
   ];
-  for (const [kind, top] of tops) {
-    marks.push(topmarks(`BOY${kind}`, top), topmarks(`BCN${kind}`, top));
+  for (const [kind, top, filter] of tops) {
+    marks.push(
+      topmarks(`BOY${kind}`, buoyShape, top, filter),
+      topmarks(`BCN${kind}`, "stake", top, filter),
+    );
   }
   const dangerIcon = (name: string): Layer => ({
     layout: {
       "icon-image": icon.danger(name),
       "icon-allow-overlap": true,
+      "icon-ignore-placement": true,
     },
   });
   return [

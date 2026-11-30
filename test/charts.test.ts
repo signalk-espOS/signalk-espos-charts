@@ -11,6 +11,7 @@ import { buildStyle, PALETTES } from "../src/style.js";
 import {
   buildSprite,
   icon,
+  LIGHT_COLOURS,
   PATTERNS,
   SHAPES,
   TOPMARKS,
@@ -127,6 +128,32 @@ describe("style", () => {
 });
 
 describe("symbols", () => {
+  it("names only icons the sheet has", () => {
+    const sprite = buildSprite(PALETTES.day);
+    const style = buildStyle(
+      "day",
+      toSources(toChartList({ ostsee: ODC })),
+      "g",
+      "s",
+    );
+    const names = new Set<string>();
+    const walk = (v: unknown): void => {
+      if (typeof v === "string" && /^[btld]-/.test(v)) names.add(v);
+      else if (Array.isArray(v)) v.forEach(walk);
+    };
+    for (const l of style.layers as { layout?: Record<string, unknown> }[]) {
+      walk(l.layout?.["icon-image"]);
+    }
+    // Literal names and the prefixes of the names built from data.
+    expect(names.size).toBeGreaterThan(0);
+    for (const n of names) {
+      const known = Object.keys(sprite.index).some(
+        (k) => k === n || k.startsWith(n),
+      );
+      expect(known, n).toBe(true);
+    }
+  });
+
   it("has every icon the style can name, per theme", () => {
     for (const theme of ["day", "dark", "night"] as const) {
       const sprite = buildSprite(PALETTES[theme]);
@@ -137,6 +164,12 @@ describe("symbols", () => {
       }
       for (const t of TOPMARKS) {
         expect(sprite.index[icon.topmark(t)]).toBeDefined();
+      }
+      for (const c of LIGHT_COLOURS) {
+        expect(sprite.index[icon.light(c)]).toBeDefined();
+      }
+      for (const d of ["rock", "wreck"]) {
+        expect(sprite.index[icon.danger(d)]).toBeDefined();
       }
       expect(sprite.svg.startsWith("<svg")).toBe(true);
     }

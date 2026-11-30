@@ -37,6 +37,9 @@ through signalk-container via signalk-container-helper. The consumer is the
   zlib, 256 × 256) and the cache key change only in lockstep with the
   cockpit widget. Anything that changes the drawn result bumps
   `STYLE_VERSION`, so cached tiles are redrawn.
+- **The plugin and its render image move together.** A style names things
+  only a matching image provides (the `local://sprite/` sheet, the glyph
+  path), so `imageTag: "auto"` is the supported setting.
 - **Night stays red.** No colour in the night palette may have more green
   or blue than red.
 - **Bounded memory and disk.** The render server keeps at most `--max-maps`

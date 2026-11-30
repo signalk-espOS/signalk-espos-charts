@@ -6,7 +6,7 @@
  * The shapes follow the IALA buoyage system and the paper chart: the hull
  * shape from BOYSHP, the colour bands from COLOUR read top down, a topmark
  * for cardinal, isolated danger, safe water and special marks, a light
- * flare in the light's colour, and the rock, wreck and obstruction signs.
+ * flare in the light's colour, and the rock and wreck signs.
  */
 
 import { createHash } from "node:crypto";
@@ -67,6 +67,9 @@ export const PATTERNS = [
   "1,3,1",
   "3,4,3",
   "4,3,4",
+  // Colours the sheet has no band for (orange, blue, grey, ...): magenta,
+  // which no buoyage scheme uses, rather than a misleading black.
+  "other",
 ];
 
 export const TOPMARKS = ["n", "e", "s", "w", "isd", "saw", "spp"];
@@ -76,16 +79,16 @@ function colourOf(p: Palette, code: string): string {
   switch (code) {
     case "1":
       return p.white;
-    case "2":
-      return p.black;
     case "3":
       return p.red;
     case "4":
       return p.green;
     case "6":
       return p.yellow;
+    case "2":
+      return p.markBlack;
     default:
-      return p.black;
+      return p.magenta;
   }
 }
 
@@ -107,14 +110,18 @@ function hullPath(shape: string): string {
   }
 }
 
+/** Height of each hull above its charted position, in px. */
+export const HULL_HEIGHT: Record<string, number> = {
+  cone: 24,
+  can: 19,
+  sphere: 18,
+  pillar: 25,
+  spar: 25,
+  stake: 24,
+};
+
 function hullTop(shape: string): number {
-  return shape === "can"
-    ? 11
-    : shape === "sphere"
-      ? 12
-      : shape === "cone"
-        ? 6
-        : 5;
+  return 30 - (HULL_HEIGHT[shape] ?? 25);
 }
 
 function hull(p: Palette, shape: string, pattern: string, id: string): string {
@@ -140,14 +147,14 @@ function hull(p: Palette, shape: string, pattern: string, id: string): string {
 
 /** A topmark drawn at the cell's foot; the style lifts it above the hull. */
 function topmark(p: Palette, kind: string): string {
-  const k = p.black;
+  const k = p.markBlack;
   const up = (y: number): string => `M16 ${y} L21 ${y + 8} L11 ${y + 8} Z`;
   const down = (y: number): string => `M11 ${y} L21 ${y} L16 ${y + 8} Z`;
   const fill = (d: string, c: string): string =>
-    `<path d="${d}" fill="${c}" stroke="${k}" stroke-width="0.8"/>`;
+    `<path d="${d}" fill="${c}" stroke="${p.black}" stroke-width="0.8"/>`;
   const ball = (cy: number, c: string): string =>
-    `<circle cx="16" cy="${cy}" r="3.6" fill="${c}" stroke="${k}" stroke-width="0.8"/>`;
-  const mast = `<path d="M16 24 L16 32" stroke="${k}" stroke-width="1.2"/>`;
+    `<circle cx="16" cy="${cy}" r="3.6" fill="${c}" stroke="${p.black}" stroke-width="0.8"/>`;
+  const mast = `<path d="M16 24 L16 32" stroke="${p.black}" stroke-width="1.2"/>`;
   switch (kind) {
     case "n":
       return mast + fill(up(6), k) + fill(up(15), k);
@@ -165,7 +172,7 @@ function topmark(p: Palette, kind: string): string {
       return (
         mast +
         `<path d="M12 13 L20 21 M20 13 L12 21" stroke="${p.yellow}" stroke-width="2.6"/>` +
-        `<path d="M12 13 L20 21 M20 13 L12 21" stroke="${k}" stroke-width="0.8"/>`
+        `<path d="M12 13 L20 21 M20 13 L12 21" stroke="${p.black}" stroke-width="0.8"/>`
       );
   }
 }
@@ -208,11 +215,14 @@ function danger(p: Palette, kind: string): string {
   );
 }
 
+/** Icon name prefixes; style.ts builds names from data with them. */
+export const PREFIX = { hull: "b-", topmark: "t-" };
+
 /** Icon names, used by style.ts. */
 export const icon = {
   hull: (shape: string, pattern: string): string =>
-    `b-${shape}-${pattern.replace(/,/g, "_")}`,
-  topmark: (kind: string): string => `t-${kind}`,
+    `${PREFIX.hull}${shape}-${pattern.replace(/,/g, "_")}`,
+  topmark: (kind: string): string => `${PREFIX.topmark}${kind}`,
   light: (code: string): string => `l-${code}`,
   danger: (kind: string): string => `d-${kind}`,
 };
