@@ -1,6 +1,6 @@
 {
   "name": "signalk-espos-charts",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Renders the boat's vector charts (Open Data Charts, ENCs from Charts Provider Simple) into small map tiles for espOS panels, and serves the AIS targets around the boat with CPA and TCPA.",
   "type": "module",
   "main": "dist/index.js",
