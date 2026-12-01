@@ -7,7 +7,7 @@ import {
   toChartList,
   toSources,
 } from "../src/charts.js";
-import { buildStyle, PALETTES } from "../src/style.js";
+import { buildStyle, PALETTES, SAFETY_DEPTH } from "../src/style.js";
 import {
   buildSprite,
   icon,
@@ -114,6 +114,65 @@ describe("style", () => {
     expect(
       night.find((l) => l.type === "raster")?.paint["raster-opacity"],
     ).toBe(0.25);
+  });
+
+  it("draws bridges, overhead cables, leading lines and landmarks", () => {
+    const style = buildStyle("day", sources, "g", "s");
+    const drawn = new Set(
+      (style.layers as { "source-layer"?: string }[]).map(
+        (l) => l["source-layer"],
+      ),
+    );
+    for (const cls of ["BRIDGE", "CBLOHD", "RECTRC", "NAVLNE", "LNDMRK"]) {
+      expect(drawn.has(cls), cls).toBe(true);
+    }
+  });
+
+  it("labels an overhead cable with its safe clearance first", () => {
+    const layers = buildStyle("day", sources, "g", "s").layers as {
+      id: string;
+      filter?: unknown;
+      layout?: Record<string, unknown>;
+    }[];
+    const label = layers.find((l) => l.id.endsWith("-cblohd-clearance"));
+    expect(label?.filter).toEqual([
+      "any",
+      ["has", "VERCSA"],
+      ["has", "VERCLR"],
+    ]);
+    expect(JSON.stringify(label?.layout?.["text-field"])).toContain(
+      JSON.stringify(["coalesce", ["get", "VERCSA"], ["get", "VERCLR"]]),
+    );
+  });
+
+  it("outlines wrecks and obstructions charted as areas or lines", () => {
+    const layers = buildStyle("day", sources, "g", "s").layers as {
+      "source-layer"?: string;
+      type: string;
+      filter?: unknown;
+    }[];
+    for (const cls of ["OBSTRN", "WRECKS"]) {
+      const outline = layers.find(
+        (l) => l["source-layer"] === cls && l.type === "line",
+      );
+      expect(outline?.filter).toEqual(["!=", ["geometry-type"], "Point"]);
+    }
+  });
+
+  it("draws soundings no deeper than the safety depth in the strong colour", () => {
+    for (const theme of ["day", "dark", "night"] as const) {
+      const layers = buildStyle(theme, sources, "g", "s").layers as {
+        id: string;
+        paint?: Record<string, unknown>;
+      }[];
+      const soundings = layers.find((l) => l.id.endsWith("-soundg"));
+      expect(soundings?.paint?.["text-color"]).toEqual([
+        "case",
+        ["<=", ["to-number", ["get", "DEPTH"], 99], SAFETY_DEPTH],
+        PALETTES[theme].soundingShallow,
+        PALETTES[theme].sounding,
+      ]);
+    }
   });
 
   it("keeps night free of anything but reds and black", () => {
